@@ -1,5 +1,7 @@
 #!/bin/bash
 
+pushd /home/grahams/src/hp-cert/
+
 # import environment from .env file
 if [ -f .env ]; then
     source .env
@@ -43,3 +45,5 @@ if [ "$status" != "201" ]; then
     echo "Error (Status Code: $status)"
     exit 1
 fi
+
+popd
