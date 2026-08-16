@@ -1,0 +1,8 @@
+# Local secrets -- never commit
+.env
+
+# Issued certificates and private keys
+certs/
+
+# Vendored acme.sh install; use ~/.acme.sh instead
+.acme.sh/
