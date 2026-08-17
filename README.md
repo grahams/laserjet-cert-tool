@@ -32,7 +32,7 @@ POSTs it to the printer's Embedded Web Server at
 | `HP_EWS_HOST` | optional | IP or hostname of the printer. Defaults to the certificate's domain |
 | `HP_EWS_USERNAME` | optional | EWS administrator user. Defaults to `admin` |
 | `HP_EWS_PFX_PASSWORD` | optional | Password for the generated PKCS#12 bundle. Random per run if unset |
-| `HP_EWS_INSECURE` | optional | Set to `1` to skip TLS verification when talking to the printer |
+| `HP_EWS_INSECURE` | optional | Set to any non-empty value to skip TLS verification when talking to the printer. acme.sh's global `HTTPS_INSECURE` is honoured too |
 
 acme.sh saves these against the domain after the first successful deploy, so they only
 have to be set once.
@@ -41,7 +41,7 @@ have to be set once.
 
 The hook connects to the printer over HTTPS, and on the first deploy the printer is still
 serving its own self-signed certificate — so verification fails and you need
-`HP_EWS_INSECURE=1`. If the printer previously got a certificate from the older version of
+`HP_EWS_INSECURE` set. If the printer previously got a certificate from the older version of
 this tool you will also need it, because that version uploaded the leaf certificate with no
 intermediate, leaving the printer unable to present a verifiable chain. After one
 successful run with the hook the chain is complete and you can drop the variable.
