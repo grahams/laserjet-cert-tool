@@ -1,45 +1,48 @@
 #!/bin/bash
+#
+# Issue (first run) or renew (subsequent runs) the printer's certificate.
+# Deployment is handled by acme.sh's hp_ews deploy hook, which is recorded
+# against the domain on the first issuance and then runs automatically on
+# every renewal.
 
-# import environment from .env file
-if [ -f .env ]; then
-    source .env
-else
-    echo ".env file does not exist.  Please see .env.example for guidance"
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+if [ ! -f .env ]; then
+    echo ".env file does not exist.  Please see .env.example for guidance" >&2
     exit 1
 fi
 
-export CERT_DIR=${BASE_DIR}/certs/${DOMAIN_NAME}
-export CERT_FILE=${CERT_DIR}/domain.cer
-export KEY_FILE=${CERT_DIR}/domain.key
-export CA_FILE=${CERT_DIR}/ca.cer
-export PFX_FILE=${CERT_DIR}/certificate.pfx
-export FULLCHAIN_FILE=${CERT_DIR}/fullchain.cer
+# Export everything .env sets, so acme.sh and its plugins can see it.
+set -a
+# shellcheck disable=SC1091
+source ./.env
+set +a
 
-export PATH=${PATH}:${ACME_DIR}:${BASE_DIR}
-chmod +x ${ACME_DIR}/acme.sh
-mkdir -p ${CERT_DIR}
+ACME_SH="${ACME_SH:-${HOME}/.acme.sh/acme.sh}"
 
-mkdir -p ${CERT_DIR}
-
-if [ -d "$CERT_DIR" ]; then
-    # Renew certificate
-    acme.sh --renew -d ${DOMAIN_NAME}
-else
-    # Issue new certificate
-    acme.sh --issue -k 4096 -ak 4096 --server letsencrypt --force --dns ${ACME_DNSAPI_PLUGIN} --cert-file "${CERT_FILE}" --key-file "${KEY_FILE}" --ca-file "${CA_FILE}" --fullchain-file "${FULLCHAIN_FILE}" -d ${DOMAIN_NAME}
+if [ ! -x "$ACME_SH" ]; then
+    echo "acme.sh not found at ${ACME_SH}" >&2
+    echo "Install it with: curl https://get.acme.sh | sh" >&2
+    exit 1
 fi
 
-# Package certificate
-openssl pkcs12 -export -out ${PFX_FILE} -passout pass:${PFX_PASSWORD} -inkey ${KEY_FILE} -in ${CERT_FILE}
-
-# Deploy certificate
-status=$(curl -ks -u "$PRINTER_USERNAME:$PRINTER_PASSWORD" \
-  -F "certificate=@${PFX_FILE}" \
-  -F "password=${PFX_PASSWORD}" \
-  -w "%{http_code}" \
-  "https://${DOMAIN_NAME}/Security/DeviceCertificates/NewCertWithPassword/Upload")
-
-if [ "$status" != "201" ]; then
-    echo "Error (Status Code: $status)"
+if [ ! -e "${HOME}/.acme.sh/deploy/hp_ews.sh" ]; then
+    echo "The hp_ews deploy hook is not installed in ${HOME}/.acme.sh/deploy/" >&2
+    echo "See the README for installation instructions." >&2
     exit 1
+fi
+
+if [ -d "${HOME}/.acme.sh/${DOMAIN_NAME}" ]; then
+    # Renews only if the certificate is actually due, then runs the deploy
+    # hook saved against the domain. A no-op otherwise.
+    "$ACME_SH" --cron
+else
+    "$ACME_SH" --issue \
+        --server letsencrypt \
+        -k 4096 -ak 4096 \
+        --dns "$ACME_DNSAPI_PLUGIN" \
+        -d "$DOMAIN_NAME" \
+        --deploy-hook hp_ews
 fi
